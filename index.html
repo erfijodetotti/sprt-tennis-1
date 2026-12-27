@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';connect-src https://api.github.com;script-src 'unsafe-inline';style-src 'unsafe-inline' https://fonts.googleapis.com;font-src https://fonts.gstatic.com;img-src 'self' data: blob:;manifest-src 'none';base-uri 'none';form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tx"><meta name="theme-color" content="#0c0d10">
+<title>Tx</title>
+<link rel="apple-touch-icon" href="icona.png"><link rel="icon" href="icona.png">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#0c0d10;color:#f4f5f8;font:17px/1.45 system-ui,sans-serif;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px)}
+main{width:100%;max-width:360px}h1{font-size:26px;line-height:1.15;margin:0 0 10px;text-wrap:balance}p{margin:0 0 18px;color:#9a9fad}ol{margin:0 0 24px;padding-left:22px}li{margin:0 0 10px;padding-left:4px}
+input{width:100%;height:52px;border-radius:10px;border:1px solid #2b2b2e;background:#181819;color:inherit;font:inherit;padding:0 14px}
+button{width:100%;height:52px;margin-top:12px;border:0;border-radius:10px;background:#f4f5f8;color:#0c0d10;font:600 17px system-ui,sans-serif;cursor:pointer}button.b{background:none;border:1px solid #2b2b2e;color:#cacbcc}button:disabled{opacity:.5}
+:focus-visible{outline:2px solid #5b8cff;outline-offset:2px}#e{color:#f2477f;margin:14px 0 0;min-height:1.45em}
+</style></head><body><main id="m"></main>
+<script>
+{
+/* Guscio vuoto: tutto il resto sta in un progetto privato e si legge con una chiave tenuta solo su questo telefono. */
+const S=localStorage,M=document.getElementById('m'),F=window.fetch.bind(window),B='risposte';
+let key=S['tx.key'],repo=S['tx.repo'],ix={};
+const api=(p,o={})=>F('https://api.github.com/'+p,{cache:'no-store',...o,headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json',...o.headers}});
+const file=(p,ref='main')=>api(`repos/${repo}/contents/${p}?ref=${ref}`,{headers:{Accept:'application/vnd.github.raw+json'}});
+const box=async()=>{try{return await caches.open('tx')}catch{return{match:async()=>{},put:async()=>{},keys:async()=>[],delete:async()=>{}}}};
+const late=(p,ms)=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n('tardi'),ms))]);
+
+/* ---- dati: i giorni non cambiano piu', restano sul telefono; il resto si rilegge ogni volta e senza rete vale l'ultima copia */
+async function serve(p){const c=await box(),d=/^data\/(20\d\d-\d\d-\d\d)\.json$/.exec(p)?.[1];
+ if(d){const k=`/_/${p}?${ix[d]?.b||0}`,h=await c.match(k);if(h)return h;let r=await file(p,ix[d]?.a?'archivio':'main');if(r.status===404)r=await file(p,ix[d]?.a?'main':'archivio');if(!r.ok)return r;
+  const w=r.clone();(async()=>{try{for(const q of await c.keys())if(q.url.includes(`/_/${p}?`))await c.delete(q);await c.put(k,new Response(await w.blob()));const l=(await c.keys()).filter(q=>/\/_\/data\/20/.test(q.url));for(const q of l.slice(0,-12))await c.delete(q)}catch{}})();return r}
+ const k='/_/'+p;let r=null;try{r=await late(file(p),9000);if(r.status===401)return ask('La chiave non vale più: creane una nuova.')}catch{}
+ if(r?.ok){const t=await r.text();await c.put(k,new Response(t)).catch(()=>{});if(p==='data/index.json')ix=JSON.parse(t);return new Response(t)}
+ const h=await c.match(k);if(!h)return new Response('',{status:503});const t=await h.text();if(p==='data/index.json')ix=JSON.parse(t);return new Response(t)}
+window.fetch=(u,...a)=>typeof u==='string'&&u.startsWith('data/')?serve(u):F(u,...a);
+
+/* ---- risposte: scritte a gruppi nel progetto privato, cosi' si ritrovano su ogni dispositivo */
+const sha=JSON.parse(S['tx.sha']||'{}'),pend=JSON.parse(S['tx.pend']||'{}'),keep=()=>{S['tx.sha']=JSON.stringify(sha);S['tx.pend']=JSON.stringify(pend)};let tm,busy=null;
+const enc=v=>{const b=new TextEncoder().encode(JSON.stringify(v));let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)},dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0))));
+async function read(p){const r=await api(`repos/${repo}/contents/${p}.json?ref=${B}`);if(r.status===404){delete sha[p];return null}if(!r.ok)throw r.status;const j=await r.json();sha[p]=j.sha;return dec(j.content)}
+async function put(p,v,fast){const body=JSON.stringify({message:p,branch:B,content:enc(v),...(sha[p]?{sha:sha[p]}:{})}),r=await api(`repos/${repo}/contents/${p}.json`,{method:'PUT',body,keepalive:!!fast&&body.length<6e4});
+ if(r.ok){sha[p]=(await r.json()).content.sha;return true}
+ if((r.status===409||r.status===422)&&!fast){const old=await read(p);return put(p,old?.d&&v.d?{...v,d:{...old.d,...v.d}}:v,1)}return false}
+const flush=fast=>busy??=(async()=>{clearTimeout(tm);for(const p of Object.keys(pend)){const v=pend[p];try{if(await put(p,v,fast)&&pend[p]===v)delete pend[p]}catch{}}keep()})().finally(()=>{busy=null});
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Object.keys(pend).length)flush(1)});addEventListener('online',()=>flush());
+const snap=(id,d)=>({id,exists:d!=null,data:()=>d,metadata:{fromCache:false}});
+const db={doc:p=>({get:async()=>snap(p.split('/').pop(),pend[p]??await read(p)),set:async v=>{pend[p]=structuredClone(v);keep();clearTimeout(tm);tm=setTimeout(flush,JSON.stringify(v).length>2e4?200:12000)}}),
+ collection:n=>({get:async()=>{const r=await api(`repos/${repo}/contents/${n}?ref=${B}`);if(!r.ok)return{docs:[]};const l=(await r.json()).filter(f=>f.name.endsWith('.json')&&sha[n+'/'+f.name.slice(0,-5)]!==f.sha),o=await Promise.all(l.map(async f=>{const id=f.name.slice(0,-5);return snap(id,await read(n+'/'+id))}));keep();return{docs:o.filter(d=>d.exists)}}})};
+window.tx={use:async n=>n==='db'?db:null};
+
+/* ---- avvio: prima la copia sul telefono se la rete e' lenta, la nuova arriva alla prossima apertura */
+function run(html){const d=new DOMParser().parseFromString(html,'text/html');for(const e of d.head.querySelectorAll('meta'))e.remove();
+ for(const e of [...document.head.children])if(/^(STYLE|TITLE)$/.test(e.tagName))e.remove();document.head.append(...d.head.childNodes);document.body.replaceWith(d.body);
+ for(const s of document.body.querySelectorAll('script')){const n=document.createElement('script');n.textContent=s.textContent;s.replaceWith(n)}if(Object.keys(pend).length)flush()}
+async function start(){M.innerHTML='<p style="text-align:center">Apro…</p>';const c=await box(),old=await c.match('/_/app');
+ const net=(async()=>{const r=await file('index.html');if(r.status===401)throw 'La chiave non vale più: creane una nuova.';if(!r.ok)throw 'Non trovo il progetto: la chiave deve avere il permesso Contents.';const t=await r.text();await c.put('/_/app',new Response(t)).catch(()=>{});return t})();
+ let t;try{t=await(old?late(net,2500):net)}catch(e){if(old&&!/chiave/.test(e))t=await old.text();else return ask(typeof e==='string'?e:'Nessuna connessione. Riprova.')}run(t)}
+/* il progetto giusto e' l'unico privato che la chiave apre */
+async function find(){const r=await api('user/repos?visibility=private&affiliation=owner&sort=pushed&per_page=30');if(r.status===401)throw 'Chiave non valida: ricopiala tutta.';if(!r.ok)throw 'GitHub non risponde. Riprova tra poco.';
+ for(const x of await r.json()){repo=x.full_name;const a=await file('app.json');if(a.ok&&(await a.json()).slug)return S['tx.repo']=repo}repo='';throw 'Questa chiave non apre il progetto: controlla di averlo scelto e di aver dato il permesso Contents.'}
+function ask(msg=''){M.isConnected||location.reload();M.innerHTML='<h1>Incolla la tua chiave</h1><p>Si mette una volta sola e resta solo su questo telefono.</p><input id="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Chiave" placeholder="github_pat_…"><button id="go">Entra</button><button id="pa" class="b">Incolla dagli appunti</button><p id="e" role="alert"></p>';
+ const $=i=>document.getElementById(i),say=t=>{$('e').textContent=t};say(msg);
+ const go=async()=>{key=$('k').value.trim();if(key.length<20)return say('Incolla tutta la chiave.');$('go').disabled=true;say('');try{await find();S['tx.key']=key;await start()}catch(e){say(typeof e==='string'?e:'Nessuna connessione. Riprova.');$('go').disabled=false}};
+ $('go').onclick=go;$('k').onkeydown=e=>{if(e.key==='Enter')go()};$('pa').onclick=async()=>{try{$('k').value=(await navigator.clipboard.readText()).trim();go()}catch{$('k').focus();say('Tieni premuto sul campo e scegli Incolla.')}}}
+const app=navigator.standalone||matchMedia('(display-mode: standalone)').matches,ios=/iPhone|iPad/.test(navigator.userAgent);
+if(key&&repo)start();else if(ios&&!app){M.innerHTML='<h1>Mettila sulla schermata Home</h1><ol><li>Tocca i tre puntini in basso, poi <b>Condividi</b>.</li><li>Scegli <b>Aggiungi alla schermata Home</b> e tocca Aggiungi.</li><li>Aprila dall’icona: la chiave si mette lì.</li></ol><button id="q" class="b">Continua qui</button>';document.getElementById('q').onclick=()=>ask()}else ask();
+}
+</script></body></html>
