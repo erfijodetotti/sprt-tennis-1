@@ -65,6 +65,6 @@ function ask(msg=''){M.isConnected||location.reload();M.innerHTML='<h1>Incolla l
  const go=async()=>{key=$('k').value.trim();if(key.length<20)return say('Incolla tutta la chiave.');$('go').disabled=true;say('');try{await find();S['tx.key']=key;await start()}catch(e){say(typeof e==='string'?e:'Nessuna connessione. Riprova.');$('go').disabled=false}};
  $('go').onclick=go;$('k').onkeydown=e=>{if(e.key==='Enter')go()};$('pa').onclick=async()=>{try{$('k').value=(await navigator.clipboard.readText()).trim();go()}catch{$('k').focus();say('Tieni premuto sul campo e scegli Incolla.')}}}
 const app=navigator.standalone||matchMedia('(display-mode: standalone)').matches,ios=/iPhone|iPad/.test(navigator.userAgent);
-if(key&&repo)start();else if(ios&&!app){M.innerHTML='<h1>Mettila sulla schermata Home</h1><ol><li>Tocca i tre puntini in basso, poi <b>Condividi</b>.</li><li>Scegli <b>Aggiungi alla schermata Home</b> e tocca Aggiungi.</li><li>Aprila dall’icona: la chiave si mette lì.</li></ol><button id="q" class="b">Continua qui</button>';document.getElementById('q').onclick=()=>ask()}else ask();
+if(key&&repo)start();else if(ios&&!app){M.innerHTML='<h1>Mettila sulla schermata Home</h1><ol><li>In Safari tocca i tre puntini, poi <b>Condividi</b> (o subito il quadrato con la freccia).</li><li>Scegli <b>Aggiungi alla schermata Home</b> e tocca Aggiungi.</li><li>Aprila dall’icona: la chiave si mette lì.</li></ol><button id="q" class="b">Continua qui</button>';document.getElementById('q').onclick=()=>ask()}else ask();
 }
 </script></body></html>
